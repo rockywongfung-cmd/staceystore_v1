@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <title>Stacey個人物品收納app</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Noto Sans TC & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', 'Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        ios: {
+                            bg: '#F2F2F7',
+                            card: '#FFFFFF',
+                            blue: '#007AFF',
+                            pink: '#FF2D55',
+                            orange: '#FF9500',
+                            green: '#34C759',
+                            purple: '#AF52DE',
+                            gray: '#8E8E93',
+                            lightGray: '#E5E5EA'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* iOS 風格細節優化 */
+        body {
+            background-color: #F2F2F7;
+            -webkit-tap-highlight-color: transparent;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        /* 隱藏捲軸但保留滾動功能 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 玻璃擬態效果 */
+        .glass {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+        /* 卡片點擊反饋 */
+        .press-effect:active {
+            transform: scale(0.97);
+            transition: transform 0.1s ease;
+        }
+        /* Modal 滑出動畫 */
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="text-gray-900 antialiased select-none">
+
+    <!-- 主應用程式容器 (模擬 iPhone 寬度置中顯示於桌面，手機則全寬) -->
+    <div id="app" class="max-w-md mx-auto min-h-screen flex flex-col relative bg-ios-bg shadow-2xl">
+        
+        <!-- 頂部導航欄 (Sticky Glass) -->
+        <header class="sticky top-0 z-30 glass border-b border-gray-200/60 pt-10 pb-3 px-4">
+            <div class="flex justify-between items-center mb-3">
+                <div>
+                    <h1 id="pageTitle" class="text-2xl font-bold tracking-tight text-gray-900">全部物品</h1>
+                    <p id="itemCount" class="text-xs text-ios-gray font-medium mt-0.5">載入中...</p>
+                </div>
+                <button onclick="openAddModal()" class="w-9 h-9 rounded-full bg-ios-blue text-white flex items-center justify-center shadow-md active:scale-90 transition-transform">
+                    <i class="fa-solid fa-plus text-lg"></i>
+                </button>
+            </div>
+
+            <!-- 搜尋欄 -->
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+                <input type="text" id="searchInput" oninput="renderItems()" placeholder="搜尋名稱、品牌或備註..." 
+                    class="w-full bg-gray-200/70 text-sm rounded-xl pl-9 pr-4 py-2 focus:outline-none focus:ring-2 focus:ring-ios-blue/30 transition-all placeholder-gray-500">
+            </div>
+
+            <!-- 護膚品專屬功效篩選列 (僅在護膚品分頁顯示) -->
+            <div id="skincareFilterBar" class="hidden flex gap-2 overflow-x-auto no-scrollbar pt-3 pb-1">
+                <!-- 由 JS 動態生成 -->
+            </div>
+        </header>
+
+        <!-- 主要內容區：物品網格 -->
+        <main class="flex-1 p-4 pb-28 overflow-y-auto">
+            <!-- 總值統計小卡片 -->
+            <div id="statsCard" class="mb-4 bg-white rounded-2xl p-3.5 shadow-sm border border-gray-100">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-gray-500" id="statsLabel">當前篩選總花費</span>
+                    <span class="text-lg font-bold text-gray-900 tracking-tight" id="statsTotalValue">HK$ 0</span>
+                </div>
+                <!-- 全部物品分頁時顯示三個分類的小計 -->
+                <div id="categorySubtotals" class="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-gray-100 text-center">
+                    <div class="bg-purple-50/70 rounded-xl py-1.5 px-1">
+                        <div class="text-[10px] text-purple-600 font-medium">衣服飾物</div>
+                        <div id="subtotalClothes" class="text-xs font-bold text-purple-900 mt-0.5">HK$ 0</div>
+                    </div>
+                    <div class="bg-blue-50/70 rounded-xl py-1.5 px-1">
+                        <div class="text-[10px] text-blue-600 font-medium">護膚品</div>
+                        <div id="subtotalSkincare" class="text-xs font-bold text-blue-900 mt-0.5">HK$ 0</div>
+                    </div>
+                    <div class="bg-amber-50/70 rounded-xl py-1.5 px-1">
+                        <div class="text-[10px] text-amber-600 font-medium">零食</div>
+                        <div id="subtotalSnacks" class="text-xs font-bold text-amber-900 mt-0.5">HK$ 0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 即將過期提醒橫幅 (若有關聯物品) -->
+            <div id="expiryAlert" class="hidden mb-4 bg-orange-50 border border-orange-200 rounded-2xl p-3 flex items-center gap-3">
+                <div class="w-8 h-8 rounded-full bg-orange-100 text-orange-500 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-bell"></i>
+                </div>
+                <div class="flex-1">
+                    <h3 class="text-xs font-bold text-orange-800">效期提醒</h3>
+                    <p id="expiryAlertText" class="text-xs text-orange-700 mt-0.5"></p>
+                </div>
+            </div>
+
+            <!-- 物品列表容器 -->
+            <div id="itemsGrid" class="grid grid-cols-2 gap-3.5">
+                <!-- 由 JS 動態生成卡片 -->
+            </div>
+
+            <!-- 空狀態提示 -->
+            <div id="emptyState" class="hidden flex flex-col items-center justify-center py-20 text-center">
+                <div class="w-20 h-20 rounded-full bg-gray-200/80 flex items-center justify-center mb-4 text-gray-400 text-3xl">
+                    <i class="fa-solid fa-box-open"></i>
+                </div>
+                <h3 class="text-base font-semibold text-gray-700">暫無任何物品</h3>
+                <p class="text-xs text-gray-500 mt-1 mb-5">點擊右上角的「+」開始拍照記錄吧！</p>
+                <button onclick="openAddModal()" class="px-5 py-2.5 bg-ios-blue text-white text-sm font-medium rounded-full shadow-sm active:scale-95 transition">
+                    新增第一個物品
+                </button>
+            </div>
+        </main>
+
+        <!-- 底部 iOS 標籤欄 (Tab Bar) -->
+        <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto glass border-t border-gray-200/80 z-30 pb-safe">
+            <div class="grid grid-cols-4 h-16">
+                <button onclick="switchTab('all')" data-tab="all" class="tab-btn flex flex-col items-center justify-center gap-1 text-ios-blue">
+                    <i class="fa-solid fa-layer-group text-lg"></i>
+                    <span class="text-[10px] font-medium">全部</span>
+                </button>
+                <button onclick="switchTab('clothes')" data-tab="clothes" class="tab-btn flex flex-col items-center justify-center gap-1 text-gray-400">
+                    <i class="fa-solid fa-shirt text-lg"></i>
+                    <span class="text-[10px] font-medium">衣服飾物</span>
+                </button>
+                <button onclick="switchTab('skincare')" data-tab="skincare" class="tab-btn flex flex-col items-center justify-center gap-1 text-gray-400">
+                    <i class="fa-solid fa-pump-soap text-lg"></i>
+                    <span class="text-[10px] font-medium">護膚品</span>
+                </button>
+                <button onclick="switchTab('snacks')" data-tab="snacks" class="tab-btn flex flex-col items-center justify-center gap-1 text-gray-400">
+                    <i class="fa-solid fa-cookie-bite text-lg"></i>
+                    <span class="text-[10px] font-medium">零食</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- 新增/編輯物品 Modal (Sheet Style) -->
+        <div id="itemModal" class="fixed inset-0 z-50 hidden">
+            <!-- 半透明背景 -->
+            <div onclick="closeModal()" class="absolute inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity"></div>
+            
+            <!-- 彈出表單 -->
+            <div class="absolute bottom-0 left-0 right-0 max-w-md mx-auto bg-ios-bg rounded-t-3xl max-h-[92vh] flex flex-col animate-slide-up shadow-2xl">
+                <!-- 頂部拖曳條與操作列 -->
+                <div class="bg-white rounded-t-3xl px-4 pt-3 pb-3 border-b border-gray-200 flex justify-between items-center sticky top-0 z-10">
+                    <button onclick="closeModal()" class="text-ios-blue text-base font-normal px-2">取消</button>
+                    <h2 id="modalTitle" class="text-base font-bold text-gray-900">新增物品</h2>
+                    <button onclick="saveItem()" class="text-ios-blue text-base font-bold px-2">儲存</button>
+                </div>
+
+                <!-- 表單內容 -->
+                <div class="overflow-y-auto p-4 space-y-4 pb-10">
+                    <input type="hidden" id="editItemId">
+
+                    <!-- 照片上傳/拍照區塊 -->
+                    <div class="flex flex-col items-center">
+                        <div onclick="document.getElementById('imageInput').click()" class="relative w-36 h-36 rounded-2xl bg-white border-2 border-dashed border-gray-300 flex flex-col items-center justify-center overflow-hidden shadow-sm cursor-pointer active:scale-95 transition">
+                            <img id="imagePreview" src="" alt="Preview" class="hidden w-full h-full object-cover">
+                            <div id="imagePlaceholder" class="flex flex-col items-center text-gray-400">
+                                <i class="fa-solid fa-camera text-3xl mb-2"></i>
+                                <span class="text-xs font-medium">拍照或選取圖片</span>
+                            </div>
+                        </div>
+                        <input type="file" id="imageInput" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+                        <p class="text-[11px] text-gray-400 mt-2">點擊上方框框可開啟相機或相簿</p>
+                    </div>
+
+                    <!-- 分類選擇 -->
+                    <div class="bg-white rounded-2xl p-3 shadow-sm">
+                        <label class="block text-xs font-semibold text-gray-500 mb-2">物品分類</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" onclick="selectCategory('clothes')" data-cat="clothes" class="cat-select-btn py-2 rounded-xl text-xs font-medium border border-gray-200 flex items-center justify-center gap-1.5 transition">
+                                <i class="fa-solid fa-shirt"></i> 衣服飾物
+                            </button>
+                            <button type="button" onclick="selectCategory('skincare')" data-cat="skincare" class="cat-select-btn py-2 rounded-xl text-xs font-medium border border-gray-200 flex items-center justify-center gap-1.5 transition">
+                                <i class="fa-solid fa-pump-soap"></i> 護膚品
+                            </button>
+                            <button type="button" onclick="selectCategory('snacks')" data-cat="snacks" class="cat-select-btn py-2 rounded-xl text-xs font-medium border border-gray-200 flex items-center justify-center gap-1.5 transition">
+                                <i class="fa-solid fa-cookie-bite"></i> 零食
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 護膚品功效分類 (僅在選擇護膚品時顯示) -->
+                    <div id="skincareEffectGroup" class="hidden bg-white rounded-2xl p-3 shadow-sm">
+                        <label class="block text-xs font-semibold text-gray-500 mb-2">護膚品功效</label>
+                        <div class="flex flex-wrap gap-2" id="effectTagsContainer">
+                            <!-- 由 JS 生成選項 -->
+                        </div>
+                    </div>
+
+                    <!-- 名稱與詳細資料 -->
+                    <div class="bg-white rounded-2xl divide-y divide-gray-100 shadow-sm overflow-hidden">
+                        <div class="px-4 py-3">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">物品名稱 *</label>
+                            <input type="text" id="itemName" placeholder="例如：神仙水、杏仁朱古力、白T恤" class="w-full text-sm focus:outline-none">
+                        </div>
+                        <div class="px-4 py-3">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">購入價格 (HK$)</label>
+                            <input type="number" id="itemPrice" step="0.1" min="0" placeholder="例如：450（選填）" class="w-full text-sm focus:outline-none bg-transparent">
+                        </div>
+                        <div id="expiryDateGroup" class="hidden px-4 py-3">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">最佳使用日期 (Best Before)</label>
+                            <input type="date" id="itemExpiry" class="w-full text-sm focus:outline-none text-gray-700 bg-transparent">
+                        </div>
+                        <div class="px-4 py-3">
+                            <label class="block text-xs font-semibold text-gray-500 mb-1">詳細資料 / 備註</label>
+                            <textarea id="itemDetails" rows="3" placeholder="可輸入品牌、色號、購入地點、容量或口味..." class="w-full text-sm focus:outline-none resize-none"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- 刪除按鈕 (僅在編輯模式顯示) -->
+                    <button id="deleteItemBtn" onclick="deleteCurrentItem()" class="hidden w-full py-3.5 bg-white text-red-500 font-semibold text-sm rounded-2xl shadow-sm active:bg-red-50 transition">
+                        刪除此物品
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 輕量提示訊息 (Toast) -->
+        <div id="toast" class="fixed top-12 left-1/2 -translate-x-1/2 z-[60] bg-gray-900/90 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg pointer-events-none opacity-0 transition-opacity duration-300">
+            訊息提示
+        </div>
+
+    </div>
+
+    <script>
+        // ==========================================
+        // 資料狀態與設定
+        // ==========================================
+        const STORAGE_KEY = 'mystash_items_v1';
+        const SKINCARE_EFFECTS = ['保濕', '美白', '抗老', '清潔', '防曬', '修復', '控油', '去角質'];
+        
+        let currentTab = 'all';
+        let currentSkincareFilter = '全部';
+        let selectedFormCategory = 'clothes';
+        let selectedFormEffect = '保濕';
+        let currentImageBase64 = '';
+
+        // 預設範例資料 (讓使用者初次開啟能立刻體驗介面)
+        const defaultItems = [
+            {
+                id: 'demo-1',
+                category: 'skincare',
+                name: '保濕精華液 50ml',
+                price: 580,
+                effect: '保濕',
+                expiryDate: getFutureDate(15), // 15天後過期 (測試提醒)
+                details: '專櫃購入，早晚潔面後使用，質地清爽不黏膩。',
+                image: 'https://placehold.co/400x400/E0F2FE/0284C7?text=Serum'
+            },
+            {
+                id: 'demo-2',
+                category: 'snacks',
+                name: '宇治抹茶夾心餅',
+                price: 85,
+                effect: '',
+                expiryDate: getFutureDate(60),
+                details: '京都手信，剩餘最後 1 盒，記得趁脆食。',
+                image: 'https://placehold.co/400x400/DCFCE7/15803D?text=Matcha+Cookie'
+            },
+            {
+                id: 'demo-3',
+                category: 'clothes',
+                name: '米白色針織外套',
+                price: 399,
+                effect: '',
+                expiryDate: '',
+                details: 'M 碼，適合春秋穿搭，需手洗或放洗衣袋。',
+                image: 'https://placehold.co/400x400/F3F4F6/4B5563?text=Cardigan'
+            },
+            {
+                id: 'demo-4',
+                category: 'skincare',
+                name: '輕透水感防曬乳',
+                price: 216,
+                effect: '防曬',
+                expiryDate: getFutureDate(-5), // 已過期 5 天
+                details: 'SPF50+ PA++++，出門前 15 分鐘塗抹。',
+                image: 'https://placehold.co/400x400/FEF3C7/D97706?text=Sunscreen'
+            }
+        ];
+
+        function getFutureDate(days) {
+            const d = new Date();
+            d.setDate(d.getDate() + days);
+            return d.toISOString().split('T')[0];
+        }
+
+        // 讀取本機資料
+        let items = [];
+        function loadData() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                items = JSON.parse(saved);
+            } else {
+                items = [...defaultItems];
+                saveData();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+        }
+
+        // ==========================================
+        // 介面初始化與渲染
+        // ==========================================
+        function init() {
+            loadData();
+            renderSkincareFilterBar();
+            renderFormEffectTags();
+            renderItems();
+        }
+
+        // 切換底部分頁
+        function switchTab(tab) {
+            currentTab = tab;
+            
+            // 更新 Tab Bar 樣式
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                if (btn.dataset.tab === tab) {
+                    btn.classList.add('text-ios-blue');
+                    btn.classList.remove('text-gray-400');
+                } else {
+                    btn.classList.remove('text-ios-blue');
+                    btn.classList.add('text-gray-400');
+                }
+            });
+
+            // 更新標題
+            const titles = {
+                all: '全部物品',
+                clothes: '衣服飾物',
+                skincare: '護膚品',
+                snacks: '零食'
+            };
+            document.getElementById('pageTitle').textContent = titles[tab];
+
+            // 顯示/隱藏護膚品功效篩選列
+            const filterBar = document.getElementById('skincareFilterBar');
+            if (tab === 'skincare') {
+                filterBar.classList.remove('hidden');
+            } else {
+                filterBar.classList.add('hidden');
+                currentSkincareFilter = '全部';
+            }
+
+            renderItems();
+        }
+
+        // 渲染護膚品頂部功效篩選列
+        function renderSkincareFilterBar() {
+            const container = document.getElementById('skincareFilterBar');
+            const options = ['全部', ...SKINCARE_EFFECTS];
+            container.innerHTML = options.map(opt => {
+                const isActive = opt === currentSkincareFilter;
+                return `<button onclick="setSkincareFilter('${opt}')" class="px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${isActive ? 'bg-ios-blue text-white shadow-sm' : 'bg-white text-gray-600 border border-gray-200'}">${opt}</button>`;
+            }).join('');
+        }
+
+        function setSkincareFilter(effect) {
+            currentSkincareFilter = effect;
+            renderSkincareFilterBar();
+            renderItems();
+        }
+
+        // 計算距離過期天數
+        function getDaysUntilExpiry(dateStr) {
+            if (!dateStr) return null;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const target = new Date(dateStr);
+            target.setHours(0, 0, 0, 0);
+            const diffTime = target - today;
+            return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        }
+
+        // 渲染物品列表
+        function renderItems() {
+            const searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+            
+            // 篩選符合條件的物品
+            const filtered = items.filter(item => {
+                // 分類篩選
+                if (currentTab !== 'all' && item.category !== currentTab) return false;
+                // 護膚品功效篩選
+                if (currentTab === 'skincare' && currentSkincareFilter !== '全部' && item.effect !== currentSkincareFilter) return false;
+                // 搜尋關鍵字篩選
+                if (searchQuery) {
+                    const nameMatch = (item.name || '').toLowerCase().includes(searchQuery);
+                    const detailMatch = (item.details || '').toLowerCase().includes(searchQuery);
+                    const effectMatch = (item.effect || '').toLowerCase().includes(searchQuery);
+                    if (!nameMatch && !detailMatch && !effectMatch) return false;
+                }
+                return true;
+            });
+
+            // 更新統計數量與總金額
+            const totalValue = filtered.reduce((sum, item) => sum + (parseFloat(item.price) || 0), 0);
+            document.getElementById('itemCount').textContent = `共 ${filtered.length} 件物品 · 總值 HK$ ${formatPrice(totalValue)}`;
+            document.getElementById('statsTotalValue').textContent = `HK$ ${formatPrice(totalValue)}`;
+
+            // 全部物品分頁時顯示三個分類小計
+            const subtotalsEl = document.getElementById('categorySubtotals');
+            if (currentTab === 'all') {
+                subtotalsEl.classList.remove('hidden');
+                const clothesSum = filtered.filter(i => i.category === 'clothes').reduce((s, i) => s + (parseFloat(i.price) || 0), 0);
+                const skincareSum = filtered.filter(i => i.category === 'skincare').reduce((s, i) => s + (parseFloat(i.price) || 0), 0);
+                const snacksSum = filtered.filter(i => i.category === 'snacks').reduce((s, i) => s + (parseFloat(i.price) || 0), 0);
+                document.getElementById('subtotalClothes').textContent = `HK$ ${formatPrice(clothesSum)}`;
+                document.getElementById('subtotalSkincare').textContent = `HK$ ${formatPrice(skincareSum)}`;
+                document.getElementById('subtotalSnacks').textContent = `HK$ ${formatPrice(snacksSum)}`;
+            } else {
+                subtotalsEl.classList.add('hidden');
+            }
+
+            // 檢查過期提醒
+            let expiredCount = 0;
+            let soonCount = 0;
+            items.forEach(item => {
+                if (item.expiryDate) {
+                    const days = getDaysUntilExpiry(item.expiryDate);
+                    if (days < 0) expiredCount++;
+                    else if (days <= 30) soonCount++;
+                }
+            });
+
+            const alertEl = document.getElementById('expiryAlert');
+            if ((expiredCount > 0 || soonCount > 0) && (currentTab === 'all' || currentTab === 'skincare' || currentTab === 'snacks')) {
+                let msg = [];
+                if (expiredCount > 0) msg.push(`${expiredCount} 件已過期`);
+                if (soonCount > 0) msg.push(`${soonCount} 件將於 30 天內到期`);
+                document.getElementById('expiryAlertText').textContent = msg.join('，') + '，請多加留意。';
+                alertEl.classList.remove('hidden');
+            } else {
+                alertEl.classList.add('hidden');
+            }
+
+            // 渲染網格
+            const grid = document.getElementById('itemsGrid');
+            const emptyState = document.getElementById('emptyState');
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            grid.innerHTML = filtered.map(item => {
+                const days = getDaysUntilExpiry(item.expiryDate);
+                let expiryBadge = '';
+                
+                if (days !== null) {
+                    if (days < 0) {
+                        expiryBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-600"><i class="fa-solid fa-circle-exclamation"></i> 已過期 ${Math.abs(days)} 天</span>`;
+                    } else if (days <= 30) {
+                        expiryBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-600"><i class="fa-regular fa-clock"></i> 剩 ${days} 天</span>`;
+                    } else {
+                        expiryBadge = `<span class="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-green-100 text-green-700">${item.expiryDate}</span>`;
+                    }
+                }
+
+                // 分類圖示與顏色
+                const catMap = {
+                    clothes: { label: '衣服飾物', icon: 'fa-shirt', color: 'text-purple-600 bg-purple-50' },
+                    skincare: { label: '護膚品', icon: 'fa-pump-soap', color: 'text-blue-600 bg-blue-50' },
+                    snacks: { label: '零食', icon: 'fa-cookie-bite', color: 'text-amber-600 bg-amber-50' }
+                };
+                const catInfo = catMap[item.category];
+
+                const imgSrc = item.image || `https://placehold.co/400x400/E5E7EB/9CA3AF?text=No+Image`;
+
+                return `
+                    <div onclick="openEditModal('${item.id}')" class="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 flex flex-col press-effect cursor-pointer">
+                        <div class="relative aspect-square bg-gray-100 overflow-hidden">
+                            <img src="${imgSrc}" alt="${item.name}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/400x400/E5E7EB/9CA3AF?text=No+Image'">
+                            <span class="absolute top-2 left-2 text-[10px] font-bold px-2 py-0.5 rounded-full backdrop-blur-md bg-white/85 ${catInfo.color.split(' ')[0]} shadow-sm">
+                                ${item.category === 'skincare' && item.effect ? item.effect : catInfo.label}
+                            </span>
+                        </div>
+                        <div class="p-3 flex-1 flex flex-col justify-between">
+                            <div>
+                                <h3 class="text-sm font-bold text-gray-900 line-clamp-1">${escapeHtml(item.name)}</h3>
+                                <p class="text-[11px] text-gray-500 line-clamp-2 mt-0.5 min-h-[1.8rem]">${escapeHtml(item.details || '無備註')}</p>
+                                ${item.price !== undefined && item.price !== '' && !isNaN(parseFloat(item.price)) && parseFloat(item.price) > 0
+                                    ? `<div class="text-xs font-bold text-ios-blue mt-1.5">HK$ ${formatPrice(parseFloat(item.price))}</div>`
+                                    : `<div class="text-[11px] text-gray-300 mt-1.5">未填寫價格</div>`}
+                            </div>
+                            <div class="mt-2 pt-2 border-t border-gray-50 flex items-center justify-between">
+                                ${expiryBadge || `<span class="text-[10px] text-gray-400">無效期限制</span>`}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // Modal 表單操作 (新增/編輯/刪除)
+        // ==========================================
+        function renderFormEffectTags() {
+            const container = document.getElementById('effectTagsContainer');
+            container.innerHTML = SKINCARE_EFFECTS.map(eff => {
+                const isSelected = eff === selectedFormEffect;
+                return `<button type="button" onclick="selectFormEffect('${eff}')" class="px-3 py-1.5 rounded-xl text-xs font-medium transition ${isSelected ? 'bg-ios-blue text-white shadow-sm' : 'bg-gray-100 text-gray-600'}">${eff}</button>`;
+            }).join('');
+        }
+
+        function selectFormEffect(effect) {
+            selectedFormEffect = effect;
+            renderFormEffectTags();
+        }
+
+        function selectCategory(cat) {
+            selectedFormCategory = cat;
+            
+            // 更新按鈕外觀
+            document.querySelectorAll('.cat-select-btn').forEach(btn => {
+                if (btn.dataset.cat === cat) {
+                    btn.classList.add('bg-ios-blue/10', 'border-ios-blue', 'text-ios-blue');
+                    btn.classList.remove('border-gray-200', 'text-gray-700');
+                } else {
+                    btn.classList.remove('bg-ios-blue/10', 'border-ios-blue', 'text-ios-blue');
+                    btn.classList.add('border-gray-200', 'text-gray-700');
+                }
+            });
+
+            // 護膚品顯示功效分類
+            const effectGroup = document.getElementById('skincareEffectGroup');
+            if (cat === 'skincare') {
+                effectGroup.classList.remove('hidden');
+            } else {
+                effectGroup.classList.add('hidden');
+            }
+
+            // 護膚品與零食顯示最佳使用日期
+            const expiryGroup = document.getElementById('expiryDateGroup');
+            if (cat === 'skincare' || cat === 'snacks') {
+                expiryGroup.classList.remove('hidden');
+            } else {
+                expiryGroup.classList.add('hidden');
+            }
+        }
+
+        function openAddModal() {
+            document.getElementById('modalTitle').textContent = '新增物品';
+            document.getElementById('editItemId').value = '';
+            document.getElementById('itemName').value = '';
+            document.getElementById('itemPrice').value = '';
+            document.getElementById('itemDetails').value = '';
+            document.getElementById('itemExpiry').value = '';
+            document.getElementById('deleteItemBtn').classList.add('hidden');
+            
+            // 重置圖片
+            currentImageBase64 = '';
+            document.getElementById('imagePreview').classList.add('hidden');
+            document.getElementById('imagePreview').src = '';
+            document.getElementById('imagePlaceholder').classList.remove('hidden');
+
+            // 預設選取當前分頁分類
+            const defaultCat = currentTab === 'all' ? 'clothes' : currentTab;
+            selectCategory(defaultCat);
+            selectedFormEffect = '保濕';
+            renderFormEffectTags();
+
+            document.getElementById('itemModal').classList.remove('hidden');
+        }
+
+        function openEditModal(id) {
+            const item = items.find(i => i.id === id);
+            if (!item) return;
+
+            document.getElementById('modalTitle').textContent = '編輯物品';
+            document.getElementById('editItemId').value = item.id;
+            document.getElementById('itemName').value = item.name;
+            document.getElementById('itemPrice').value = (item.price !== undefined && item.price !== null && item.price !== '') ? item.price : '';
+            document.getElementById('itemDetails').value = item.details || '';
+            document.getElementById('itemExpiry').value = item.expiryDate || '';
+            document.getElementById('deleteItemBtn').classList.remove('hidden');
+
+            // 載入圖片
+            currentImageBase64 = item.image || '';
+            if (currentImageBase64) {
+                document.getElementById('imagePreview').src = currentImageBase64;
+                document.getElementById('imagePreview').classList.remove('hidden');
+                document.getElementById('imagePlaceholder').classList.add('hidden');
+            } else {
+                document.getElementById('imagePreview').classList.add('hidden');
+                document.getElementById('imagePlaceholder').classList.remove('hidden');
+            }
+
+            selectCategory(item.category);
+            selectedFormEffect = item.effect || '保濕';
+            renderFormEffectTags();
+
+            document.getElementById('itemModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('itemModal').classList.add('hidden');
+        }
+
+        // 處理圖片上傳並壓縮 (避免超過 localStorage 容量上限)
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const MAX_WIDTH = 600;
+                    const MAX_HEIGHT = 600;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > height) {
+                        if (width > MAX_WIDTH) {
+                            height *= MAX_WIDTH / width;
+                            width = MAX_WIDTH;
+                        }
+                    } else {
+                        if (height > MAX_HEIGHT) {
+                            width *= MAX_HEIGHT / height;
+                            height = MAX_HEIGHT;
+                        }
+                    }
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    
+                    // 輸出壓縮後的 JPEG
+                    currentImageBase64 = canvas.toDataURL('image/jpeg', 0.75);
+                    
+                    const preview = document.getElementById('imagePreview');
+                    preview.src = currentImageBase64;
+                    preview.classList.remove('hidden');
+                    document.getElementById('imagePlaceholder').classList.add('hidden');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function saveItem() {
+            const name = document.getElementById('itemName').value.trim();
+            if (!name) {
+                showToast('請輸入物品名稱');
+                return;
+            }
+
+            const editId = document.getElementById('editItemId').value;
+            const rawPrice = document.getElementById('itemPrice').value.trim();
+            const parsedPrice = rawPrice !== '' ? parseFloat(rawPrice) : '';
+
+            const newItemData = {
+                id: editId || 'item-' + Date.now(),
+                category: selectedFormCategory,
+                name: name,
+                price: (parsedPrice !== '' && !isNaN(parsedPrice)) ? parsedPrice : '',
+                effect: selectedFormCategory === 'skincare' ? selectedFormEffect : '',
+                expiryDate: (selectedFormCategory === 'skincare' || selectedFormCategory === 'snacks') ? document.getElementById('itemExpiry').value : '',
+                details: document.getElementById('itemDetails').value.trim(),
+                image: currentImageBase64
+            };
+
+            try {
+                if (editId) {
+                    const idx = items.findIndex(i => i.id === editId);
+                    if (idx !== -1) items[idx] = newItemData;
+                    showToast('已更新物品資料');
+                } else {
+                    items.unshift(newItemData);
+                    showToast('已新增物品');
+                }
+                saveData();
+                renderItems();
+                closeModal();
+            } catch (e) {
+                showToast('儲存失敗：圖片空間可能已滿');
+            }
+        }
+
+        function deleteCurrentItem() {
+            const editId = document.getElementById('editItemId').value;
+            if (!editId) return;
+            items = items.filter(i => i.id !== editId);
+            saveData();
+            renderItems();
+            closeModal();
+            showToast('已刪除物品');
+        }
+
+        // 工具函數
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatPrice(num) {
+            if (isNaN(num)) return '0';
+            return Number.isInteger(num) ? num.toLocaleString('en-HK') : num.toLocaleString('en-HK', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+        }
+
+        // 啟動應用
+        window.onload = init;
+    </script>
+</body>
+</html>
